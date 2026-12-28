@@ -118,13 +118,26 @@ createServer(async (request, response) => {
       return send(response, 400, { error: 'Thông tin chưa hợp lệ' });
     }
 
-    const clashStmt = db.prepare(
-      "SELECT id FROM bookings WHERE room_id = ? AND date = ? AND status = 'booked' AND start_time <= ? AND end_time >= ?",
+    const BUFFER_MINUTES = 5;
+    const toMinutes = (hhmm) => {
+      const [hours, minutes] = hhmm.split(':').map(Number);
+      return hours * 60 + minutes;
+    };
+    const dayBookingsStmt = db.prepare(
+      "SELECT start_time AS startTime, end_time AS endTime FROM bookings WHERE room_id = ? AND date = ? AND status = 'booked'",
     );
+    const hasConflictOnDate = (targetDate) => {
+      const newStart = toMinutes(startTime);
+      const newEnd = toMinutes(endTime);
+      return dayBookingsStmt.all(roomId, targetDate).some((booking) => {
+        const existingStart = toMinutes(booking.startTime);
+        const existingEnd = toMinutes(booking.endTime);
+        return existingStart < newEnd + BUFFER_MINUTES && existingEnd + BUFFER_MINUTES > newStart;
+      });
+    };
 
     if (!repeatWeekly) {
-      const clash = clashStmt.get(roomId, date, endTime, startTime);
-      if (clash) return send(response, 409, { error: 'Phòng đã có người đặt trong giờ này' });
+      if (hasConflictOnDate(date)) return send(response, 409, { error: 'Phòng đã có người đặt trong giờ này' });
       db.prepare("INSERT INTO bookings (room_id, owner, title, date, start_time, end_time, status) VALUES (?, ?, ?, ?, ?, ?, 'booked')").run(
         roomId, owner, title, date, startTime, endTime,
       );
@@ -139,7 +152,7 @@ createServer(async (request, response) => {
     const conflictDates = [];
     const availableDates = [];
     for (const candidateDate of candidateDates) {
-      if (clashStmt.get(roomId, candidateDate, endTime, startTime)) {
+      if (hasConflictOnDate(candidateDate)) {
         conflictDates.push(candidateDate);
       } else {
         availableDates.push(candidateDate);

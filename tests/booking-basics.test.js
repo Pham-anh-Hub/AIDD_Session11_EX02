@@ -30,10 +30,16 @@ test('hai lịch liền kề bị từ chối', async () => {
   assert.equal(response.status, 409);
 });
 
-test('hai lịch có khoảng cách thời gian đều được nhận', async () => {
+test('hai lịch cách nhau dưới 5 phút bị từ chối', async () => {
   assert.equal((await app.book({ date: '2099-03-06' })).status, 201);
-  const response = await app.book({ date: '2099-03-06', startTime: '10:01', endTime: '11:00' });
-  assert.equal(response.status, 201);
+  assert.equal((await app.book({ date: '2099-03-06', startTime: '10:04', endTime: '11:00' })).status, 409);
+  assert.equal((await app.book({ date: '2099-03-06', startTime: '08:00', endTime: '08:56' })).status, 409);
+});
+
+test('hai lịch cách nhau từ 5 phút trở lên đều được nhận', async () => {
+  assert.equal((await app.book({ date: '2099-03-08' })).status, 201);
+  assert.equal((await app.book({ date: '2099-03-08', startTime: '10:05', endTime: '11:00' })).status, 201);
+  assert.equal((await app.book({ date: '2099-03-08', startTime: '08:00', endTime: '08:55' })).status, 201);
 });
 
 test('lịch trước đã hủy thì lịch chồng hoặc liền kề vẫn đặt được', async () => {
